@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         val status = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            setBackgroundColor(panel)
+            setBackgroundColor(this@MainActivity.panel)
         }
         status.addView(label("SYSTEM STATUS", 11, accent, true))
         status.addView(space(8))
@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(16), dp(17), dp(16))
-            setBackgroundColor(panel)
+            setBackgroundColor(this@MainActivity.panel)
         }
         card.addView(label("$number   /   $state", 10, accent, true))
         card.addView(space(8))
