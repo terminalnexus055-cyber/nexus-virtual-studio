@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c16">
+  <title>Nexus Virtual Studio</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090c16;--panel:#141a2a;--blue:#5ba0eb;--gold:#c9a84c;--text:#f0f5ff;--muted:#9daac1}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% 0%,#182744 0,transparent 42%),var(--bg);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+    main{width:min(900px,100% - 36px);margin:0 auto;padding:70px 0}
+    .eyebrow{letter-spacing:.2em;color:var(--blue);font-size:12px;font-weight:700}
+    h1{font-size:clamp(42px,9vw,76px);line-height:1.02;letter-spacing:-.05em;margin:22px 0}
+    p{color:var(--muted);line-height:1.7;max-width:650px}
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin:30px 0 52px}
+    a.button{display:inline-block;padding:14px 20px;border-radius:9px;text-decoration:none;font-weight:700;background:var(--blue);color:#07101d}
+    a.secondary{background:var(--panel);color:var(--text);border:1px solid #2a3550}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+    article{background:var(--panel);border:1px solid #27334d;border-radius:13px;padding:19px}
+    article small{color:var(--gold);letter-spacing:.12em}h2{font-size:18px;margin:10px 0}article p{font-size:14px;margin-bottom:0}
+    footer{margin-top:55px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">NEXUS / VIRTUAL STUDIO</div>
+  <h1>One studio.<br>Many possibilities.</h1>
+  <p>A developing Android workspace for virtual media, app compatibility research, camera-source routing and live production.</p>
+  <div class="actions">
+    <a class="button" href="https://github.com/terminalnexus055-cyber/nexus-virtual-studio/releases/latest/download/nexus-virtual-studio.apk">Download latest APK</a>
+    <a class="button secondary" href="https://github.com/terminalnexus055-cyber/nexus-virtual-studio">View source on GitHub</a>
+  </div>
+  <section class="grid">
+    <article><small>01 / FOUNDATION</small><h2>Control Center</h2><p>The Android host app and central project dashboard.</p></article>
+    <article><small>02 / MEDIA</small><h2>Media Engine</h2><p>Local media sources and processing tools.</p></article>
+    <article><small>03 / COMPATIBILITY</small><h2>Virtual Environment</h2><p>App isolation and Android compatibility research.</p></article>
+    <article><small>04 / PRODUCTION</small><h2>Live Studio</h2><p>Scene management and streaming output.</p></article>
+  </section>
+  <footer>Early development build. Features are released as they become functional. Universal system-wide camera replacement is not currently available.</footer>
+</main>
+</body>
+</html>
