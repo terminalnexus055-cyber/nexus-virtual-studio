@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         page.addView(label("NEXUS VIRTUAL STUDIO  •  BUILT FOR ANDROID", 10, muted, true))
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(background)
+            setBackgroundColor(this@MainActivity.background)
             isFillViewport = true
             addView(page)
         }
