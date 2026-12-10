@@ -118,42 +118,6 @@ class MainActivity : Activity() {
         content.addView(space(12))
     }
 
-    private fun createProfile() {
-        val input = EditText(this).apply { hint = "e.g. WhatsApp workspace"; setTextColor(white); setHintTextColor(muted) }
-        AlertDialog.Builder(this).setTitle("New workspace profile").setMessage("Choose a name for this project workspace.")
-            .setView(input)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("CREATE") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) { profiles.add(name); save(); render() }
-                else Toast.makeText(this, "Enter a profile name", Toast.LENGTH_SHORT).show()
-            }.show()
-    }
-
-    private fun deleteProfile(name: String) {
-        AlertDialog.Builder(this).setTitle("Delete profile?").setMessage("Remove '$name' from Nexus?")
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("DELETE") { _, _ -> profiles.remove(name); save(); render() }.show()
-    }
-
-    private fun askPackageAndLaunch(profile: String) {
-        val input = EditText(this).apply {
-            hint = "Package name, e.g. com.whatsapp"
-            setTextColor(white); setHintTextColor(muted)
-        }
-        AlertDialog.Builder(this).setTitle("Launch an installed app")
-            .setMessage("Workspace: $profile. Enter the installed app's package name. This opens the app; it does not sandbox it.")
-            .setView(input).setNegativeButton("CANCEL", null)
-            .setPositiveButton("LAUNCH") { _, _ ->
-                val pkg = input.text.toString().trim()
-                if (pkg.isNotEmpty()) {
-                    val launch = packageManager.getLaunchIntentForPackage(pkg)
-                    if (launch != null) startActivity(launch)
-                    else Toast.makeText(this, "App not found or not launchable. Check the package name.", Toast.LENGTH_LONG).show()
-                }
-            }.show()
-    }
-
     private fun pickMedia(type: String, request: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -189,9 +153,7 @@ class MainActivity : Activity() {
         catch (_: Exception) { Toast.makeText(this, "No app available to preview this file", Toast.LENGTH_SHORT).show() }
     }
 
-    private fun save() {
-        prefs.edit().putStringSet("profiles", profiles.toSet()).putStringSet("media", media.toSet()).apply()
-    }
+    private fun save() { prefs.edit().putStringSet("media", media.toSet()).apply() }
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
