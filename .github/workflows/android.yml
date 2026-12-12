@@ -213,7 +213,11 @@ jobs:
               anchor = "QEMU_EXTRA_CFLAGS += -I$(QUBE_JNI_ROOT)/virglrenderer/build-android/install/include/virgl"
               if anchor not in s:
                   raise SystemExit("Expected VirGL installed-header include flag not found; refusing an unverified patch")
-              s = s.replace(anchor, anchor + "\\n" + line, 1)
+              s = s.replace(anchor, anchor + "\n" + line, 1)
+              if anchor + "\n" + line not in s:
+                  raise SystemExit("VirGL include flags were not separated onto distinct lines")
+              if r"\n" in s:
+                  raise SystemExit("Literal backslash-n sequence detected in QEMU make configuration")
               p.write_text(s)
           PY
           make config-qemu
