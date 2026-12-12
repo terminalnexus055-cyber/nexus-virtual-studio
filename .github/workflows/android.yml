@@ -169,6 +169,14 @@ jobs:
           # QubeVM enables OpenGL/VirGL by default; build these dependencies first.
           make config-epoxy epoxy config-virgl virglrenderer
 
+          # virglrenderer.h includes virgl-version.h with quotes. The generated
+          # header lives in Meson's build tree, not the source tree beside the
+          # public header. Stage the generated header beside virglrenderer.h
+          # so QEMU's direct include of the source header resolves reliably.
+          test -f virglrenderer/build-android/src/virgl-version.h
+          cp virglrenderer/build-android/src/virgl-version.h virglrenderer/src/virgl-version.h
+          test -f virglrenderer/src/virgl-version.h
+
           # Android's bionic provides shared-memory functions without a separate librt.
           python3 - <<'PY'
           from pathlib import Path
