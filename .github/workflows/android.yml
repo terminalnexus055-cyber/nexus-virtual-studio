@@ -116,6 +116,19 @@ jobs:
           test -f qemu/subprojects/libslirp/src/slirp.c
           patch -d qemu/subprojects/libslirp -p1 < patches/libslirp-4.9.8.patch
 
+          # QubeVM's documented external graphics dependencies are not Git submodules.
+          # Fetch the exact versions expected by its pinned Makefile.
+          curl -fL --retry 3 https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.zip -o libepoxy.zip
+          unzip -q libepoxy.zip
+          mv libepoxy-1.5.10 libepoxy
+          test -f libepoxy/meson.build
+
+          curl -fL --retry 3 https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/virglrenderer-1.3.0/virglrenderer-virglrenderer-1.3.0.tar.gz -o virglrenderer.tar.gz
+          tar -xzf virglrenderer.tar.gz
+          mv virglrenderer-virglrenderer-1.3.0 virglrenderer
+          test -f virglrenderer/meson.build
+          patch -d virglrenderer -p1 < patches/virglrenderer-1.3.0-android-egl.patch
+
       - name: Build Android ARM64 QEMU system engine (TCG only)
         working-directory: ${{ runner.temp }}/qube/qube-android-lib/src/main/jni
         env:
