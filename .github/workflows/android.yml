@@ -166,6 +166,19 @@ jobs:
           # passed explicitly via --cc, so leave the cross-prefix empty.
           sed -i 's/--cross-prefix=$(TOOLCHAIN_PREFIX)-/--cross-prefix=/' \
             "$RUNNER_TEMP/qube/qube-android-lib/src/main/jni/android-config/android-qemu-config.mak"
+
+          # Android NDK does not provide zstd headers. QEMU's zstd support is
+          # optional; disable only qcow2 zstd compression, retaining normal
+          # qcow2/raw disk support and avoiding an unnecessary native dependency.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-config/android-qemu-config-11.1.4.mak")
+          s = p.read_text()
+          option = "MISC += --disable-zstd"
+          if option not in s:
+              s += "\\n# Zstandard compression is optional and unavailable in the Android NDK sysroot.\\n" + option + "\\n"
+              p.write_text(s)
+          PY
           make config-qemu
           make qemu
           test -f ../../../../qube-android-app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
