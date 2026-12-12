@@ -4,249 +4,91 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
-data class Workspace(val id:String,var name:String,var notes:String="",val apps:MutableSet<String> = mutableSetOf())
 class MainActivity : Activity() {
-    private val background = Color.rgb(9, 12, 22)
-    private val panel = Color.rgb(20, 26, 42)
-    private val accent = Color.rgb(91, 160, 235)
-    private val muted = Color.rgb(157, 170, 193)
-    private val white = Color.rgb(240, 245, 255)
-    private lateinit var content: LinearLayout
-    private val prefs by lazy { getSharedPreferences("nexus_studio", MODE_PRIVATE) }
-    private val workspaces = mutableListOf<Workspace>()
-    private val media = mutableSetOf<String>()
-    private var activeWorkspaceId = ""
-    private val workspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspaceId }
+    private val bg=Color.rgb(9,12,22); private val blue=Color.rgb(91,160,235)
+    private val white=Color.rgb(240,245,255); private val muted=Color.rgb(157,170,193)
+    private lateinit var root:LinearLayout
+    private var disk:File?=null; private var process:Process?=null
+    private val worker=Executors.newSingleThreadExecutor()
+    private val log=StringBuilder()
+    private fun qemu()=File(applicationInfo.nativeLibraryDir,"libqemu-system-aarch64.so")
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        loadWorkspaces()
-        media.addAll(prefs.getStringSet("media", emptySet()) ?: emptySet())
-        window.statusBarColor = background
-        window.navigationBarColor = background
-        window.decorView.systemUiVisibility = 0
+    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
+        window.statusBarColor=bg;window.navigationBarColor=bg
+        root=LinearLayout(this).apply{orientation=1;setPadding(24,28,24,28);setBackgroundColor(bg)}
+        setContentView(ScrollView(this).apply{addView(root)})
+        disk=savedInstanceState?.getString("disk")?.let{File(it)}
+        draw()
+    }
+    override fun onSaveInstanceState(out:Bundle){disk?.let{out.putString("disk",it.absolutePath)};super.onSaveInstanceState(out)}
 
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(26), dp(22), dp(30))
-            setBackgroundColor(this@MainActivity.background)
-        }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(this@MainActivity.background)
-            isFillViewport = true
-            addView(content)
-        }
-        setContentView(scroll)
-        render()
+    private fun draw(){
+        root.removeAllViews()
+        root.addView(label("NEXUS  /  VIRTUAL STUDIO",12,blue,true));root.addView(gap(12))
+        root.addView(label("Linux Virtual Machine",28,white,true));root.addView(gap(6))
+        root.addView(label("Native Android ARM64 VM manager",14,muted));root.addView(gap(22))
+        root.addView(label("01  /  VIRTUAL MACHINE",12,blue,true));root.addView(gap(8))
+        root.addView(label("QEMU engine: ${if(qemu().canExecute()) "detected" else "not bundled in this build"}",14,muted))
+        root.addView(label("Guest disk: ${disk?.name ?: "not selected"}",13,muted));root.addView(gap(10))
+        root.addView(button("IMPORT LINUX DISK IMAGE"){pickDisk()});root.addView(gap(8))
+        root.addView(button("START LINUX VM"){startVm()});root.addView(gap(8))
+        root.addView(button("STOP VM"){stopVm()});root.addView(gap(20))
+        root.addView(label("02  /  DESKTOP DISPLAY",12,blue,true));root.addView(gap(8))
+        root.addView(label("VNC target: 127.0.0.1:5901. The VNC server must stay bound to localhost.",13,muted))
+        root.addView(gap(8));root.addView(button("OPEN VNC VIEWER"){openVnc()});root.addView(gap(20))
+        root.addView(label("03  /  DEVICE PROFILE",12,blue,true));root.addView(gap(8))
+        root.addView(label("Target: ARM64 Android 12. Conservative starting allocation: 2 vCPUs and 768 MB guest RAM. KVM is never assumed; acceleration must be verified at runtime.",13,muted))
+        root.addView(gap(20));root.addView(label("04  /  ENGINE LOG",12,blue,true));root.addView(gap(8))
+        root.addView(label(if(log.isEmpty()) "No engine output yet." else log.toString(),12,muted))
+        root.addView(gap(18));root.addView(label("STATUS: Control-centre scaffold. Linux boot and virtual-camera support are not yet verified. This build will report the missing QEMU binary rather than pretending the VM works.",11,Color.rgb(201,168,76),true))
     }
 
-    private fun render() {
-        content.removeAllViews()
-        content.addView(label("NEXUS  /  STUDIO", 12, accent, true))
-        content.addView(space(12))
-        content.addView(label("Build your workspace.", 28, white, true))
-        content.addView(space(7))
-        content.addView(label("Organise app workspaces and manage media sources from one place.", 14, muted))
-        content.addView(space(22))
-
-        renderWorkspaceSection()
-
-        content.addView(space(17))
-        section("02  /  MEDIA ENGINE", "Import images and videos from your phone. Access is granted only to files you select.")
-        val mediaButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        mediaButtons.addView(smallButton("＋  ADD IMAGES") { pickMedia("image/*", 101) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        mediaButtons.addView(spaceWidth(8))
-        mediaButtons.addView(smallButton("＋  ADD VIDEOS") { pickMedia("video/*", 102) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        content.addView(mediaButtons)
-        content.addView(space(10))
-        if (media.isEmpty()) {
-            content.addView(label("Your media library is empty. Add images or videos to begin.", 13, muted))
-        } else {
-            media.sorted().forEach { value ->
-                val uri = Uri.parse(value)
-                val card = card()
-                card.addView(label(uri.lastPathSegment?.substringAfterLast('/') ?: "Media item", 14, white, true))
-                card.addView(space(7))
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(smallButton("PREVIEW") { preview(uri) }, LinearLayout.LayoutParams(0, dp(40), 1f))
-                row.addView(spaceWidth(8))
-                row.addView(smallButton("REMOVE") { media.remove(value); save(); render() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-                card.addView(row)
-                content.addView(card, matchWrap())
-                content.addView(space(8))
-            }
-        }
-        content.addView(space(18))
-        content.addView(label("NEXT MODULES", 11, muted, true))
-        content.addView(space(7))
-        content.addView(label("Camera routing and live production are separate milestones. This version does not replace the camera in other apps or isolate apps from Android.", 12, muted))
-        content.addView(space(18))
-        content.addView(label("NEXUS VIRTUAL STUDIO  •  v0.2.0", 10, muted, true))
+    private fun pickDisk(){
+        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        startActivityForResult(i,71)
     }
-
-    private fun section(title: String, description: String) {
-        content.addView(label(title, 12, accent, true))
-        content.addView(space(7))
-        content.addView(label(description, 13, muted))
-        content.addView(space(12))
+    @Deprecated("Document picker compatibility")
+    override fun onActivityResult(request:Int,result:Int,data:Intent?){super.onActivityResult(request,result,data)
+        if(request!=71||result!=RESULT_OK)return
+        val uri=data?.data?:return
+        worker.execute{try{
+            val target=File(filesDir,"guest-disk.img")
+            contentResolver.openInputStream(uri).use{input->requireNotNull(input);FileOutputStream(target).use{output->input.copyTo(output)}}
+            runOnUiThread{disk=target;log.append("Imported guest disk: ${target.name} (${target.length()} bytes)\n");draw()}
+        }catch(e:Exception){runOnUiThread{toast("Import failed: ${e.message}")}}}
     }
-
-    private fun renderWorkspaceSection() {
-        section("01  /  VIRTUAL ENVIRONMENT", "Project workspaces with their own pinned apps and notes. Android continues to manage each app's own data and permissions.")
-        val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        bar.addView(actionButton("＋ NEW WORKSPACE"){createWorkspace()},LinearLayout.LayoutParams(0,dp(44),1f))
-        bar.addView(spaceWidth(8))
-        bar.addView(smallButton("SWITCH"){switchWorkspace()},LinearLayout.LayoutParams(dp(90),dp(44)))
-        content.addView(bar); content.addView(space(10))
-        val current=workspace ?: return
-        val box=card()
-        box.addView(label("ACTIVE WORKSPACE",10,accent,true)); box.addView(space(4))
-        box.addView(label(current.name,22,white,true)); box.addView(space(5))
-        box.addView(label("${current.apps.size} pinned apps • Private workspace notes",12,muted))
-        box.addView(space(10))
-        box.addView(smallButton("＋ PIN INSTALLED APP"){pinApp(current)},matchWrap()); box.addView(space(8))
-        if(current.apps.isEmpty())box.addView(label("No apps pinned yet.",12,muted))
-        current.apps.toList().sortedBy{appName(it)}.forEach{pkg->
-            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-            row.addView(label(appName(pkg),14,white,true),LinearLayout.LayoutParams(0,dp(42),1f))
-            row.addView(smallButton("OPEN"){openApp(pkg)},LinearLayout.LayoutParams(dp(72),dp(40)))
-            row.addView(spaceWidth(5))
-            row.addView(smallButton("×"){current.apps.remove(pkg);persistWorkspaces();render()},LinearLayout.LayoutParams(dp(44),dp(40)))
-            box.addView(row)
-        }
-        box.addView(space(12)); box.addView(label("WORKSPACE NOTES",11,accent,true)); box.addView(space(5))
-        val notes=EditText(this).apply{setText(current.notes);hint="Project instructions and reminders";setTextColor(white);setHintTextColor(muted);minLines=3;gravity=Gravity.TOP;setPadding(dp(10),dp(9),dp(10),dp(9));setBackgroundColor(Color.rgb(12,18,30))}
-        box.addView(notes,matchWrap()); box.addView(space(7))
-        box.addView(smallButton("SAVE NOTES"){current.notes=notes.text.toString();persistWorkspaces();Toast.makeText(this,"Notes saved",Toast.LENGTH_SHORT).show()},matchWrap())
-        box.addView(space(10))
-        val manage=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        manage.addView(smallButton("RENAME"){renameWorkspace(current)},LinearLayout.LayoutParams(0,dp(40),1f))
-        manage.addView(spaceWidth(8))
-        manage.addView(smallButton("DELETE"){removeWorkspace(current)},LinearLayout.LayoutParams(0,dp(40),1f))
-        box.addView(manage); content.addView(box,matchWrap())
-        workspaces.filter{it.id!=current.id}.forEach{w->content.addView(space(6));content.addView(smallButton("SWITCH TO  •  ${w.name}"){activeWorkspaceId=w.id;persistWorkspaces();render()},matchWrap())}
+    private fun startVm(){
+        val bin=qemu();val image=disk
+        if(!bin.canExecute()){log.append("QEMU launch blocked: native ARM64 QEMU executable is absent from this APK.\n");draw();toast("QEMU engine is not bundled yet.");return}
+        if(image==null||!image.exists()){toast("Import a guest disk first.");return}
+        if(process?.isAlive==true){toast("VM is already running.");return}
+        worker.execute{try{
+            val args=listOf(bin.absolutePath,"-machine","virt","-cpu","max","-smp","2","-m","768","-drive","file=${image.absolutePath},format=raw,if=virtio","-display","none","-serial","stdio","-vnc","127.0.0.1:1")
+            val p=ProcessBuilder(args).directory(filesDir).redirectErrorStream(true).start();process=p
+            p.inputStream.bufferedReader().useLines{lines->lines.forEach{line->synchronized(log){log.append(line).append('\n');if(log.length>10000)log.delete(0,log.length-8000)}}}
+            process=null;runOnUiThread{log.append("QEMU exited.\n");draw()}
+        }catch(e:Exception){runOnUiThread{log.append("QEMU error: ${e.message}\n");draw()}}}
+        log.append("QEMU start requested (2 vCPUs, 768 MB RAM, VNC localhost:5901).\n");draw()
     }
-
-    private fun createWorkspace(){
-        val field=EditText(this).apply{hint="Workspace name";setTextColor(white);setHintTextColor(muted)}
-        AlertDialog.Builder(this).setTitle("New workspace").setView(field).setNegativeButton("CANCEL",null)
-            .setPositiveButton("CREATE"){_,_->
-                val n=field.text.toString().trim()
-                if(n.isBlank()||workspaces.any{it.name.equals(n,true)}){Toast.makeText(this,"Enter a unique name",Toast.LENGTH_SHORT).show();return@setPositiveButton}
-                val w=Workspace(java.util.UUID.randomUUID().toString(),n);workspaces.add(w);activeWorkspaceId=w.id;persistWorkspaces();render()
-            }.show()
+    private fun stopVm(){val p=process;if(p==null){toast("No running VM process.");return};p.destroy();process=null;log.append("Stop requested.\n");draw()}
+    private fun openVnc(){
+        try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("vnc://127.0.0.1:5901")))}
+        catch(_:Exception){AlertDialog.Builder(this).setTitle("Connect AVNC").setMessage("In AVNC create a connection to host 127.0.0.1, port 5901. Start the VM first.").setPositiveButton("OK",null).show()}
     }
-    private fun switchWorkspace(){
-        if(workspaces.isEmpty()){createWorkspace();return}
-        AlertDialog.Builder(this).setTitle("Switch workspace").setItems(workspaces.map{it.name}.toTypedArray()){_,i->activeWorkspaceId=workspaces[i].id;persistWorkspaces();render()}.show()
-    }
-    private fun renameWorkspace(w:Workspace){
-        val field=EditText(this).apply{setText(w.name);setTextColor(white)}
-        AlertDialog.Builder(this).setTitle("Rename workspace").setView(field).setNegativeButton("CANCEL",null)
-            .setPositiveButton("SAVE"){_,_->val n=field.text.toString().trim();if(n.isNotBlank()&&workspaces.none{it.id!=w.id&&it.name.equals(n,true)}){w.name=n;persistWorkspaces();render()}else Toast.makeText(this,"Name unavailable",Toast.LENGTH_SHORT).show()}.show()
-    }
-    private fun removeWorkspace(w:Workspace){
-        AlertDialog.Builder(this).setTitle("Delete ${w.name}?").setMessage("Only its Nexus shortcuts and notes are removed. Installed apps and their data remain untouched.")
-            .setNegativeButton("CANCEL",null).setPositiveButton("DELETE"){_,_->workspaces.remove(w);if(activeWorkspaceId==w.id)activeWorkspaceId=workspaces.firstOrNull()?.id?: "";persistWorkspaces();render()}.show()
-    }
-    private fun pinApp(w:Workspace){
-        val q=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps=packageManager.queryIntentActivities(q,0).filter{it.activityInfo.packageName!=packageName&&it.activityInfo.packageName !in w.apps}.distinctBy{it.activityInfo.packageName}.sortedBy{it.loadLabel(packageManager).toString().lowercase()}
-        if(apps.isEmpty()){Toast.makeText(this,"No additional apps available",Toast.LENGTH_SHORT).show();return}
-        AlertDialog.Builder(this).setTitle("Pin app to ${w.name}").setItems(apps.map{it.loadLabel(packageManager).toString()}.toTypedArray()){_,i->w.apps.add(apps[i].activityInfo.packageName);persistWorkspaces();render()}.show()
-    }
-    private fun appName(pkg:String):String=try{packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString()}catch(_:Exception){pkg}
-    private fun openApp(pkg:String){val i=packageManager.getLaunchIntentForPackage(pkg);if(i!=null)try{startActivity(i)}catch(_:Exception){Toast.makeText(this,"Unable to open app",Toast.LENGTH_SHORT).show()}else Toast.makeText(this,"App not installed",Toast.LENGTH_SHORT).show()}
-    private fun loadWorkspaces(){
-        workspaces.clear()
-        try{
-            val a=org.json.JSONArray(prefs.getString("workspace_data","[]"))
-            for(i in 0 until a.length()){val o=a.getJSONObject(i);val set=mutableSetOf<String>();val ar=o.optJSONArray("apps")?:org.json.JSONArray();for(j in 0 until ar.length())set.add(ar.getString(j));workspaces.add(Workspace(o.getString("id"),o.getString("name"),o.optString("notes",""),set))}
-        }catch(_:Exception){}
-        activeWorkspaceId=prefs.getString("active_workspace","")?:""
-        if(workspaces.isEmpty()){val w=Workspace(java.util.UUID.randomUUID().toString(),"Personal");workspaces.add(w);activeWorkspaceId=w.id;persistWorkspaces()}
-        if(workspaces.none{it.id==activeWorkspaceId})activeWorkspaceId=workspaces.first().id
-    }
-    private fun persistWorkspaces(){
-        val a=org.json.JSONArray()
-        workspaces.forEach{w->val o=org.json.JSONObject().put("id",w.id).put("name",w.name).put("notes",w.notes);val ar=org.json.JSONArray();w.apps.forEach{ar.put(it)};o.put("apps",ar);a.put(o)}
-        prefs.edit().putString("workspace_data",a.toString()).putString("active_workspace",activeWorkspaceId).apply()
-    }
-
-    private fun pickMedia(type: String, request: Int) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            this.type = type
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        try { startActivityForResult(intent, request) }
-        catch (_: Exception) { Toast.makeText(this, "No compatible file picker found", Toast.LENGTH_SHORT).show() }
-    }
-
-    @Deprecated("Uses Android document picker result for broad device compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data == null) return
-        val picked = mutableListOf<Uri>()
-        data.clipData?.let { clip -> for (i in 0 until clip.itemCount) picked.add(clip.getItemAt(i).uri) }
-        data.data?.let { if (picked.isEmpty()) picked.add(it) }
-        picked.forEach { uri ->
-            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            media.add(uri.toString())
-        }
-        save()
-        render()
-        Toast.makeText(this, "${picked.size} media item(s) added", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun preview(uri: Uri) {
-        val mime = contentResolver.getType(uri) ?: "*/*"
-        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try { startActivity(intent) }
-        catch (_: Exception) { Toast.makeText(this, "No app available to preview this file", Toast.LENGTH_SHORT).show() }
-    }
-
-    private fun save() { prefs.edit().putStringSet("media", media.toSet()).apply() }
-
-    private fun card() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(15), dp(14), dp(15), dp(14))
-        setBackgroundColor(panel)
-    }
-
-    private fun actionButton(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; setTextColor(white); setBackgroundColor(Color.rgb(38, 76, 122))
-        setOnClickListener { action() }
-    }
-
-    private fun smallButton(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; textSize = 11f; setTextColor(white); setBackgroundColor(Color.rgb(38, 55, 82))
-        setOnClickListener { action() }
-    }
-
-    private fun label(text: String, size: Int, color: Int, bold: Boolean = false) =
-        TextView(this).apply {
-            this.text = text; textSize = size.toFloat(); setTextColor(color)
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.START; setLineSpacing(dp(2).toFloat(), 1f)
-        }
-
-    private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
-    private fun spaceWidth(width: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(width), 1) }
-    private fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun label(s:String,size:Int,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(bold)setTypeface(typeface,android.graphics.Typeface.BOLD);setPadding(0,3,0,3)}
+    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;setTextColor(white);setBackgroundColor(Color.rgb(38,76,122));setOnClickListener{action()}}
+    private fun gap(h:Int)=View(this).apply{layoutParams=LinearLayout.LayoutParams(1,(h*resources.displayMetrics.density).toInt())}
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
 }
