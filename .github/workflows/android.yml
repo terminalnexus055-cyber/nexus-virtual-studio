@@ -92,7 +92,7 @@ jobs:
           curl -fL --retry 3 https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-0.46.4/pixman-pixman-0.46.4.tar.gz -o pixman.tar.gz
           tar -xzf pixman.tar.gz
           mv pixman-pixman-0.46.4 pixman
-          (cd pixman && bash autogen.sh)
+          (cd pixman && meson setup build --prefix="$RUNNER_TEMP/pixman-install" --default-library=static)
 
           curl -fL --retry 3 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.zip -o libslirp.zip
           mkdir -p qemu/subprojects
