@@ -239,6 +239,15 @@ jobs:
           manifest.write_text(text)
           app_gradle = Path("qube-android-app/build.gradle")
           text = app_gradle.read_text().replace('applicationId = "com.qubevm.main"', 'applicationId = "com.nexus.virtualstudio"')
+          # The runner installs Android platform 36. Keep both upstream modules
+          # on that installed SDK and target API 35 for the Android 12 baseline.
+          for module_file in (app_gradle, Path("qube-android-lib/build.gradle")):
+              module_text = module_file.read_text()
+              module_text = module_text.replace("compileSdk = 37", "compileSdk = 36")
+              module_text = module_text.replace("targetSdk = 37", "targetSdk = 35")
+              if "compileSdk = 37" in module_text or "targetSdk = 37" in module_text:
+                  raise SystemExit(f"Unpatched Android SDK level in {module_file}")
+              module_file.write_text(module_text)
           app_gradle.write_text(text)
           PY
           cp "$RUNNER_TEMP/nexus/docs/VM_ENGINE_STATUS.md" NEXUS_ENGINE_STATUS.md
