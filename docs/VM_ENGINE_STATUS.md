@@ -1,33 +1,33 @@
-# Nexus Virtual Studio
+# Nexus Virtual Studio — VM engine status
 
-Nexus Virtual Studio is an Android-native control application for a planned ARM64 Linux virtual machine. The project targets Android 12 ARM64 devices such as the Tecno Spark 10C.
+## Implementation now in the build pipeline
 
-## Current build status
+The Android build workflow now uses the Android-native QEMU implementation from QubeVM, pinned to upstream revision `2d0251df24877d77c90c0b3508dbb189aa5b4296`.
 
-The current app commit adds a VM control-centre interface, guest disk import into app-private storage, QEMU executable detection, a guarded VM launch path, stop control, and AVNC/VNC connection guidance.
+The native build is configured for:
+- Android host ABI: `arm64-v8a`
+- Linux guest backend: `aarch64-softmmu`
+- QEMU version: `11.1.4`
+- Software TCG only: `USE_KVM=false`
+- VirGL/Venus disabled to reduce dependencies and avoid GPU acceleration requirements.
 
-**Important:** this is not yet a working Linux VM release. The Android APK build does not currently contain a verified Android/ARM64 `qemu-system-aarch64` executable or a guest Linux image. The app will explicitly report that missing engine instead of claiming a guest has booted.
+The workflow builds the upstream Android VM application with Nexus branding because QubeVM's engine is an in-process native library with a Java/Kotlin integration layer; it cannot safely be treated as an ordinary standalone executable. The previous Nexus control-centre screen is retained in this repository but is not yet connected to that engine.
 
-## Architecture target
+## What the build does not prove
 
-- Android Kotlin host app; normal operation must not require Termux.
-- QEMU system emulation for an ARM64 Linux guest.
-- KVM only if the device kernel exposes it and the app can use it; otherwise software TCG.
-- Guest storage imported or downloaded on demand with integrity checks.
-- Local-only VNC display, optionally viewed with AVNC.
-- Guest-side `v4l2loopback` virtual camera for Linux applications. This does not imply a system-wide Android camera replacement.
+A green GitHub Actions run proves only that the native libraries and APK compiled. It does not prove that the guest image boots or performs acceptably on the Tecno Spark 10C.
 
-## Device constraints
+No guest Linux image is bundled into the first APK. The user will need to import or create a compatible ARM64 guest disk from within the VM app. Start with a lightweight headless ARM64 Linux image and conservative memory allocation.
 
-The initial target has approximately 3.9 GB physical RAM. The first guest should be headless and minimal, with conservative memory allocation. A desktop and media pipeline are later milestones. Performance, thermal behaviour, and Android background-process survival must be measured on the physical phone.
+## Test gates
 
-## Verification gates
+1. Native Android ARM64 QEMU library is present in the APK.
+2. APK installs and launches on Android 12.
+3. An ARM64 Linux guest boots on the Spark 10C.
+4. Guest networking and persistent disk writes work.
+5. VNC or the built-in display works.
+6. Guest-side virtual camera support is tested separately.
 
-1. GitHub Actions produces an installable APK.
-2. APK launches on Android 12.
-3. A real Android-compatible QEMU binary is packaged and starts.
-4. A Linux ARM64 guest boots from a verified disk image.
-5. VNC desktop works through localhost.
-6. Guest virtual camera is loaded and tested by a Linux guest application.
+## Upstream and license
 
-Do not describe a gate as complete without its corresponding test evidence.
+The engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), licensed under GNU GPL-3.0. The workflow uploads the pinned corresponding source and license notices alongside the APK artifact. See `THIRD_PARTY_NOTICES.txt` in the build artifact.
