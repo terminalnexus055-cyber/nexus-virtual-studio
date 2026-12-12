@@ -130,6 +130,22 @@ jobs:
           export NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
           make config-ffi config-glib config-pixman
           make ffi glib pixman
+
+          # QubeVM enables OpenGL/VirGL by default; build these dependencies first.
+          make config-epoxy epoxy config-virgl virglrenderer
+
+          # Android's bionic provides shared-memory functions without a separate librt.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("qemu/meson.build")
+          s = p.read_text()
+          old = "rt = cc.find_library('rt', required: true)"
+          new = "rt = cc.find_library('rt', required: host_os != 'android')"
+          if old not in s:
+              raise SystemExit("Expected QEMU librt check not found; refusing an unverified patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
           # QEMU's configure turns a bare "-" cross-prefix into "-pkg-config",
           # which Meson then tries to execute. The Android compiler is already
           # passed explicitly via --cc, so leave the cross-prefix empty.
