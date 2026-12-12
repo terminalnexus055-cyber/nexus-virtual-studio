@@ -143,6 +143,26 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           export NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+          # QEMU's Meson lookup currently picks Ubuntu's x86_64 zlib via the
+          # system pkg-config file. Point zlib discovery at Android's ARM64
+          # NDK sysroot library instead, while leaving other optional probes
+          # available through the system pkg-config directories.
+          ANDROID_ZLIB_DIR="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/21"
+          test -f "$ANDROID_ZLIB_DIR/libz.so"
+          mkdir -p "$RUNNER_TEMP/android-pkgconfig"
+          cat > "$RUNNER_TEMP/android-pkgconfig/zlib.pc" <<EOF
+          prefix=$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr
+          libdir=$ANDROID_ZLIB_DIR
+          includedir=$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include
+
+          Name: zlib
+          Description: Android NDK zlib
+          Version: 1.2.11
+          Libs: -L${libdir} -lz
+          Cflags: -I${includedir}
+          EOF
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/android-pkgconfig:${PKG_CONFIG_PATH:-}"
+          pkg-config --variable=libdir zlib
           make config-ffi config-glib config-pixman
           make ffi glib pixman
 
