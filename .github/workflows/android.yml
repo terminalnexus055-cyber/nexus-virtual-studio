@@ -176,7 +176,7 @@ jobs:
           s = p.read_text()
           option = "MISC += --disable-zstd"
           if option not in s:
-              s += "\\n# Zstandard compression is optional and unavailable in the Android NDK sysroot.\\n" + option + "\\n"
+              s += "\n# Zstandard compression is optional and unavailable in the Android NDK sysroot.\n" + option + "\n"
               p.write_text(s)
           PY
           make config-qemu
