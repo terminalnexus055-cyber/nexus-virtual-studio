@@ -274,6 +274,21 @@ jobs:
           cp "$APK" "$GITHUB_WORKSPACE/nexus-virtual-studio.apk"
           ls -lh "$GITHUB_WORKSPACE/nexus-virtual-studio.apk"
 
+      - name: Verify APK package, launcher and ARM64 QEMU engine
+        working-directory: ${{ runner.temp }}/qube
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APK="$GITHUB_WORKSPACE/nexus-virtual-studio.apk"
+          test -x "$AAPT"
+          test -s "$APK"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/nexus-apk-badging.txt"
+          grep -F "package: name='com.nexus.virtualstudio'" "$RUNNER_TEMP/nexus-apk-badging.txt"
+          grep -F "launchable-activity: name='com.qubevm.main.QubeEmuActivity'" "$RUNNER_TEMP/nexus-apk-badging.txt"
+          unzip -l "$APK" | tee "$RUNNER_TEMP/nexus-apk-files.txt"
+          grep -F "lib/arm64-v8a/libqemu-system-aarch64.so" "$RUNNER_TEMP/nexus-apk-files.txt"
+          echo "APK QA passed: Nexus package, launcher activity and ARM64 QEMU shared library are present." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Package corresponding GPL source and notices
         run: |
           mkdir -p "$GITHUB_WORKSPACE/nexus-source"
