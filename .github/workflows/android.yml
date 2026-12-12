@@ -147,7 +147,10 @@ jobs:
           Upstream: https://github.com/rhn-1k/QubeVM
           Pinned revision: 2d0251df24877d77c90c0b3508dbb189aa5b4296
           EOF
-          tar -czf "$GITHUB_WORKSPACE/nexus-corresponding-source.tar.gz" -C "$GITHUB_WORKSPACE" nexus-source
+          tar -czf "$GITHUB_WORKSPACE/nexus-corresponding-source.tar.gz" \
+            --exclude='*/build' --exclude='*/obj' --exclude='*/libs' --exclude='*/jniLibs' \
+            --exclude='*.o' --exclude='*.a' --exclude='*.so' \
+            -C "$GITHUB_WORKSPACE" nexus-source
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
