@@ -97,7 +97,10 @@ jobs:
           curl -fL --retry 3 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.zip -o libslirp.zip
           mkdir -p qemu/subprojects
           unzip -q libslirp.zip -d qemu/subprojects
-          mv qemu/subprojects/libslirp-4.9.8 qemu/subprojects/libslirp
+          SLIRP_SOURCE_DIR="$(find qemu/subprojects -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$SLIRP_SOURCE_DIR"
+          mv "$SLIRP_SOURCE_DIR" qemu/subprojects/libslirp
+          test -f qemu/subprojects/libslirp/meson.build
           patch -d qemu/subprojects/libslirp -p1 < patches/libslirp-4.9.8.patch
 
       - name: Build Android ARM64 QEMU system engine (TCG only)
