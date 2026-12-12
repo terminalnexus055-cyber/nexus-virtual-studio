@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Nexus Virtual Studio
 
 on:
   push:
@@ -11,9 +11,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
     steps:
-      - name: Download source archive
+      - name: Download Nexus project
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -21,36 +22,128 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/tarball/main" \
-            -o "$RUNNER_TEMP/source.tar.gz"
-          tar -xzf "$RUNNER_TEMP/source.tar.gz" --strip-components=1
+            -o "$RUNNER_TEMP/nexus.tar.gz"
+          mkdir -p "$RUNNER_TEMP/nexus"
+          tar -xzf "$RUNNER_TEMP/nexus.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/nexus"
 
-      - name: Set up Java
+      - name: Fetch pinned Android QEMU engine source
+        run: |
+          git clone https://github.com/rhn-1k/QubeVM.git "$RUNNER_TEMP/qube"
+          cd "$RUNNER_TEMP/qube"
+          git checkout 2d0251df24877d77c90c0b3508dbb189aa5b4296
+          echo "QubeVM source commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential make autoconf automake git python3 python3-pip binutils \
+            libtool-bin flex bison gettext texinfo rsync ninja-build pkg-config unzip zip xz-utils
+          python3 -m pip install --user --break-system-packages --upgrade meson mako
+
+      - name: Set up Java and Android SDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Install Android platform and NDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk nexus-virtual-studio.apk
+      - name: Build Android ARM64 QEMU system engine (TCG only)
+        working-directory: ${{ runner.temp }}/qube/qube-android-lib/src/main/jni
+        env:
+          NDK_ROOT: ${{ runner.temp }}/android-sdk/ndk/30.0.16248370
+          BUILD_HOST: arm64-v8a
+          BUILD_GUEST: aarch64-softmmu
+          USE_QEMU_VERSION: "11.1.4"
+          USE_KVM: "false"
+          USE_VENUS: "false"
+          BUILD_THREADS: "2"
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          export NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+          make config-ffi config-glib config-pixman
+          make ffi glib pixman
+          make config-qemu
+          make qemu
+          test -f ../../../../qube-android-app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+          echo "Native ARM64 QEMU engine compiled with software TCG; no KVM/Venus requested." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload build artifact
+      - name: Brand the Android application as Nexus Virtual Studio
+        working-directory: ${{ runner.temp }}/qube
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("qube-android-app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text = text.replace('android:versionCode="70107"', 'android:versionCode="1"')
+          text = text.replace('android:versionName="7.1.7"', 'android:versionName="0.1.0"')
+          text = text.replace('<application android:label="@string/app_name">', '<application android:label="Nexus Virtual Studio">')
+          text = text.replace('android:label="@string/app_short_name"', 'android:label="Nexus VM"')
+          manifest.write_text(text)
+          app_gradle = Path("qube-android-app/build.gradle")
+          text = app_gradle.read_text().replace('applicationId = "com.qubevm.main"', 'applicationId = "com.nexus.virtualstudio"')
+          app_gradle.write_text(text)
+          PY
+          cp "$RUNNER_TEMP/nexus/docs/VM_ENGINE_STATUS.md" NEXUS_ENGINE_STATUS.md
+
+      - name: Build installable Nexus APK
+        working-directory: ${{ runner.temp }}/qube
+        env:
+          QEMU_VERSION: "11.1.4"
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :qube-android-app:assembleDebug
+          APK=$(find qube-android-app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
+          test -n "$APK"
+          cp "$APK" "$GITHUB_WORKSPACE/nexus-virtual-studio.apk"
+          ls -lh "$GITHUB_WORKSPACE/nexus-virtual-studio.apk"
+
+      - name: Package corresponding GPL source and notices
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/nexus-source"
+          cp -a "$RUNNER_TEMP/qube/." "$GITHUB_WORKSPACE/nexus-source/"
+          cp "$RUNNER_TEMP/qube/COPYING" "$GITHUB_WORKSPACE/"
+          cat > "$GITHUB_WORKSPACE/THIRD_PARTY_NOTICES.txt" <<'EOF'
+          Nexus Virtual Studio's Android VM engine is based on QubeVM by rhn-1k,
+          licensed under GNU GPL version 3. QubeVM incorporates QEMU and other
+          separately licensed components. Corresponding source for the exact
+          engine revision is included in the nexus-source artifact.
+          Upstream: https://github.com/rhn-1k/QubeVM
+          Pinned revision: 2d0251df24877d77c90c0b3508dbb189aa5b4296
+          EOF
+          tar -czf "$GITHUB_WORKSPACE/nexus-corresponding-source.tar.gz" -C "$GITHUB_WORKSPACE" nexus-source
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: nexus-virtual-studio-apk
-          path: nexus-virtual-studio.apk
+          path: |
+            nexus-virtual-studio.apk
+            THIRD_PARTY_NOTICES.txt
+            COPYING
+          retention-days: 14
+
+      - name: Upload corresponding source
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-virtual-studio-source
+          path: nexus-corresponding-source.tar.gz
           retention-days: 14
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: nexus-virtual-studio.apk
+          files: |
+            nexus-virtual-studio.apk
+            THIRD_PARTY_NOTICES.txt
+            COPYING
+            nexus-corresponding-source.tar.gz
           generate_release_notes: true
