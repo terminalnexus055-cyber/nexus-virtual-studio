@@ -10,7 +10,8 @@ The Android VM engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), wh
 - Guest backend: `aarch64-softmmu`
 - QEMU: `11.1.4`
 - Accelerator: software TCG only (`USE_KVM=false`)
-- VirGL/Venus: disabled
+- VirGL renderer: enabled in the native build configuration; actual GPU acceleration depends on Android driver support and has not been device-tested.
+- Venus Vulkan renderer: disabled.
 - Android minimum: 11 (the initial test target is Android 12)
 
 The first build uses the upstream QubeVM VM interface under Nexus branding. The existing Nexus control-centre screen is not yet wired into the QubeVM engine; that integration is a later app-layer task.
