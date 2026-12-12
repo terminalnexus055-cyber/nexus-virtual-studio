@@ -96,11 +96,23 @@ jobs:
 
           curl -fL --retry 3 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.zip -o libslirp.zip
           mkdir -p qemu/subprojects
-          unzip -q libslirp.zip -d qemu/subprojects
-          SLIRP_SOURCE_DIR="$(find qemu/subprojects -mindepth 1 -maxdepth 1 -type d -print -quit)"
-          test -n "$SLIRP_SOURCE_DIR"
+          # Keep the archive isolated: QEMU already has a packagecache directory,
+          # so searching directly under subprojects can select the wrong folder.
+          rm -rf "$RUNNER_TEMP/libslirp-extract" qemu/subprojects/libslirp
+          mkdir -p "$RUNNER_TEMP/libslirp-extract"
+          unzip -q libslirp.zip -d "$RUNNER_TEMP/libslirp-extract"
+          SLIRP_MESON_FILE="$(find "$RUNNER_TEMP/libslirp-extract" -type f -name meson.build -print | while IFS= read -r file; do
+            dir="$(dirname "$file")"
+            if [ -f "$dir/meson_options.txt" ] && [ -f "$dir/src/slirp.c" ]; then
+              printf '%s\n' "$file"
+              break
+            fi
+          done)"
+          test -n "$SLIRP_MESON_FILE"
+          SLIRP_SOURCE_DIR="$(dirname "$SLIRP_MESON_FILE")"
           mv "$SLIRP_SOURCE_DIR" qemu/subprojects/libslirp
           test -f qemu/subprojects/libslirp/meson.build
+          test -f qemu/subprojects/libslirp/src/slirp.c
           patch -d qemu/subprojects/libslirp -p1 < patches/libslirp-4.9.8.patch
 
       - name: Build Android ARM64 QEMU system engine (TCG only)
