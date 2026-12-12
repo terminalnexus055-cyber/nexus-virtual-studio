@@ -199,6 +199,23 @@ jobs:
               s += "\n# Zstandard compression is optional and unavailable in the Android NDK sysroot.\n" + option + "\n"
               p.write_text(s)
           PY
+          # QEMU's ui/qge.c includes <virglrenderer.h>. The VirGL install
+          # step reports the header under install/include/virgl, but that
+          # include was not resolving in the QEMU compile. Add the verified
+          # source header directory as a direct fallback include path.
+          test -f virglrenderer/src/virglrenderer.h
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-config/android-qemu-config-11.1.4.mak")
+          s = p.read_text()
+          line = "QEMU_EXTRA_CFLAGS += -I$(QUBE_JNI_ROOT)/virglrenderer/src"
+          if line not in s:
+              anchor = "QEMU_EXTRA_CFLAGS += -I$(QUBE_JNI_ROOT)/virglrenderer/build-android/install/include/virgl"
+              if anchor not in s:
+                  raise SystemExit("Expected VirGL installed-header include flag not found; refusing an unverified patch")
+              s = s.replace(anchor, anchor + "\\n" + line, 1)
+              p.write_text(s)
+          PY
           make config-qemu
           make qemu
           test -f ../../../../qube-android-app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
