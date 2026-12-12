@@ -37,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential make autoconf automake git python3 python3-pip python3-venv binutils \
-            libtool-bin flex bison gettext texinfo rsync ninja-build pkg-config unzip zip xz-utils
+            libtool-bin flex bison gettext texinfo rsync ninja-build pkg-config unzip zip xz-utils qemu-utils cloud-image-utils
           python3 -m venv "$RUNNER_TEMP/build-venv"
           # Virglrenderer uses Meson's python3(yaml) dependency during configuration.
           # Install PyYAML into the same venv placed first on PATH for all build steps.
@@ -233,6 +233,14 @@ jobs:
           test -f ../../../../qube-android-app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
           echo "Native ARM64 QEMU engine compiled with software TCG; no KVM/Venus requested." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build Debian ARM64 guest disk and first-boot XFCE provisioning
+        working-directory: ${{ runner.temp }}/nexus
+        run: |
+          set -euo pipefail
+          OUTPUT_DIR="$GITHUB_WORKSPACE/guest-image-output" bash guest-image/build.sh
+          cp guest-image/README.md "$GITHUB_WORKSPACE/guest-image-output/README.txt"
+          echo "Created official Debian 13 ARM64 cloud disk, 8 GiB expandable qcow2 target, and NoCloud first-boot seed. XFCE installs automatically on first guest boot when networking is available." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Brand the Android application as Nexus Virtual Studio
         working-directory: ${{ runner.temp }}/qube
         run: |
@@ -315,6 +323,17 @@ jobs:
             nexus-virtual-studio.apk
             THIRD_PARTY_NOTICES.txt
             COPYING
+          retention-days: 14
+
+      - name: Upload Debian ARM64 Linux desktop guest
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-debian-arm64-xfce-guest
+          path: |
+            guest-image-output/nexus-debian-arm64-xfce.qcow2
+            guest-image-output/nexus-cloud-init-seed.iso
+            guest-image-output/SHA256SUMS.txt
+            guest-image-output/README.txt
           retention-days: 14
 
       - name: Upload corresponding source

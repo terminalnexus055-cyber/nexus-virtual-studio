@@ -1,0 +1,68 @@
+#cloud-config
+hostname: nexus-linux
+manage_etc_hosts: true
+disable_root: true
+ssh_pwauth: false
+package_update: true
+package_upgrade: false
+package_reboot_if_required: false
+users:
+  - default
+  - name: nexus
+    gecos: Nexus Desktop
+    shell: /bin/bash
+    groups: [adm, sudo, audio, video, plugdev, netdev]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+growpart:
+  mode: auto
+  devices: ["/"]
+  ignore_growroot_disabled: false
+resize_rootfs: true
+packages:
+  - ca-certificates
+  - sudo
+  - dbus-x11
+  - xserver-xorg-core
+  - xserver-xorg-input-libinput
+  - xserver-xorg-video-fbdev
+  - xfce4-session
+  - xfce4-panel
+  - xfdesktop4
+  - xfwm4
+  - xfce4-settings
+  - xfce4-appfinder
+  - thunar
+  - thunar-volman
+  - xfce4-terminal
+  - mousepad
+  - lightdm
+  - lightdm-gtk-greeter
+  - fonts-dejavu-core
+  - gvfs
+  - gvfs-backends
+  - file-roller
+write_files:
+  - path: /etc/lightdm/lightdm.conf.d/50-nexus-autologin.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Seat:*]
+      autologin-user=nexus
+      autologin-user-timeout=0
+      user-session=xfce
+      greeter-session=lightdm-gtk-greeter
+  - path: /etc/skel/Desktop/Nexus-Desktop-Ready.txt
+    owner: root:root
+    permissions: "0644"
+    content: |
+      Nexus Linux desktop is being provisioned by cloud-init.
+      When the first boot package installation finishes, XFCE will start.
+      This guest is designed for touchscreen operation in QGE.
+runcmd:
+  - [systemctl, set-default, graphical.target]
+  - [systemctl, enable, lightdm]
+  - [bash, -lc, "install -d -o nexus -g nexus /home/nexus/Desktop && printf '%s\\n' 'Nexus Linux desktop is ready. Use the XFCE Applications menu to launch programs.' > /home/nexus/Desktop/Welcome.txt && chown nexus:nexus /home/nexus/Desktop/Welcome.txt"]
+  - [systemctl, start, lightdm]
+  - [bash, -lc, "touch /var/lib/nexus-desktop-provisioned"]
+final_message: "Nexus Debian ARM64 desktop provisioning completed. XFCE should now be available."

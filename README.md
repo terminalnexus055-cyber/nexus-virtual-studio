@@ -1,31 +1,48 @@
 # Nexus Virtual Studio
 
-Nexus Virtual Studio is an Android application project for running an ARM64 Linux virtual machine locally on Android phones.
+Nexus Virtual Studio runs an ARM64 Linux virtual machine locally on Android phones.
 
-## VM engine
+## Android VM engine
 
-The Android VM engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), which packages QEMU as native Android libraries. The build pins upstream revision `2d0251df24877d77c90c0b3508dbb189aa5b4296` and builds only the ARM64 host + ARM64 guest backend to keep the first APK smaller.
+The Android VM engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), pinned to revision `2d0251df24877d77c90c0b3508dbb189aa5b4296`.
 
 - Host ABI: `arm64-v8a`
 - Guest backend: `aarch64-softmmu`
 - QEMU: `11.1.4`
-- Accelerator: software TCG only (`USE_KVM=false`)
-- VirGL renderer: enabled in the native build configuration; actual GPU acceleration depends on Android driver support and has not been device-tested.
-- Venus Vulkan renderer: disabled.
-- Android minimum: 11 (the initial test target is Android 12)
+- Accelerator: software TCG (`USE_KVM=false`)
+- VirGL is compiled, but runtime GPU acceleration is not yet device-verified.
+- Venus Vulkan is disabled.
+- Android 11+; first physical target is Tecno Spark 10C / Android 12.
 
-The first build uses the upstream QubeVM VM interface under Nexus branding. The existing Nexus control-centre screen is not yet wired into the QubeVM engine; that integration is a later app-layer task.
+## Linux desktop guest
 
-## Device test
+The same GitHub Actions build now creates a separate **Debian 13 ARM64** guest package:
 
-Initial target: Tecno Spark 10C, Android 12, ARM64, about 3.9 GB RAM. Start with a small ARM64 guest and low memory allocation. Performance and heat must be measured on the physical phone; software emulation may be slow.
+- Expandable 8 GiB QCOW2 virtual disk (sparse; actual download/storage use is lower initially).
+- NoCloud cloud-init seed ISO.
+- Creates a local `nexus` desktop user with automatic local graphical login.
+- Installs a lean XFCE desktop, LightDM, Xorg, Thunar, XFCE Terminal and basic utilities on first boot.
+- Requires QEMU user-mode networking and internet access during first boot.
+- The desktop is provisioned inside the guest; it is not bundled into the Android APK.
 
-## Camera scope
+Download the `nexus-debian-arm64-xfce-guest` artifact from the same Actions run as the APK. Extract the files on Android and follow [the guest setup guide](guest-image/README.md).
 
-A Linux guest can potentially use guest-side `v4l2loopback` after the guest kernel and media pipeline are configured. This does **not** create a universal Android host camera or automatically replace the camera in WhatsApp, Telegram, or Instagram.
+## Phone-only input
 
-## Build and licensing
+Use QubeVM's built-in QGE display, Android soft keyboard and touchscreen input. The guest profile uses the USB tablet input device; no physical mouse, keyboard, root access or external accessories are required. Tap, drag and trackpad-style controls are available through QGE. Long-press/right-click behavior and gestures must still be confirmed on the physical Spark 10C.
 
-GitHub Actions builds the Android-native QEMU engine and APK. It also publishes the exact upstream source snapshot and third-party notices with the APK artifact. The QubeVM-derived engine is GPL-3.0; see its license and the corresponding-source artifact.
+## Performance and safety
 
-Do not treat a successful APK build as proof that a Linux guest has booted. Physical-device boot testing is still required.
+The Spark 10C has about 3.9 GiB physical RAM, shared with Android. Start with 768 MiB guest RAM and one emulated CPU core; close memory-heavy Android apps before booting. Software TCG can be slow and may heat the phone. Stop the VM if the phone becomes unusually hot or Android starts killing apps. The 768 MiB setting is a conservative starting point, not a measured performance guarantee.
+
+## What CI proves
+
+CI checks the APK package, launcher and ARM64 QEMU library, and validates the guest image format, architecture metadata and cloud-init seed. It does **not** prove that the VM has booted on your phone or that XFCE installation and touchscreen input work on the Spark 10C. Those are the physical-device acceptance tests.
+
+## Scope
+
+This is a Linux guest VM, not a second native Android installation and not a system-wide Android virtual camera. Guest-side camera work is a separate later project.
+
+## Licensing
+
+The Android VM engine is based on GPL-3.0 QubeVM/QEMU components. The build publishes the corresponding source and notices. Debian guest images and installed packages retain their respective Debian licenses.

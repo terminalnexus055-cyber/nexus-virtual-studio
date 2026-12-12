@@ -1,56 +1,72 @@
-# Nexus Virtual Studio — VM engine status
+# Nexus Virtual Studio — VM engine and Linux desktop status
 
-## Implementation now in the build pipeline
+## Integrated build target
 
-The Android build workflow now uses the Android-native QEMU implementation from QubeVM, pinned to upstream revision `2d0251df24877d77c90c0b3508dbb189aa5b4296`.
+The coordinated build produces both:
+1. The Android APK containing the ARM64 QEMU engine.
+2. A separate Debian 13 ARM64 guest package containing a QCOW2 disk and a NoCloud cloud-init seed ISO.
 
-The native build is configured for:
+The guest disk is based on the official Debian 13 generic ARM64 cloud image. On first boot, cloud-init installs a lean XFCE desktop and LightDM, creates a local `nexus` user and enables automatic local graphical login. Internet access through QEMU user-mode networking is required while packages install. The desktop is provisioned on first boot, not preinstalled in the base image and not bundled into the APK.
+
+## Android engine
+
+- Upstream QubeVM revision: `2d0251df24877d77c90c0b3508dbb189aa5b4296`
 - Android host ABI: `arm64-v8a`
 - Linux guest backend: `aarch64-softmmu`
-- QEMU version: `11.1.4`
-- Software TCG only: `USE_KVM=false`
-- VirGL renderer is compiled into the native build; runtime GPU acceleration remains unverified and depends on Android graphics drivers.
-- Venus Vulkan renderer is disabled.
+- QEMU: `11.1.4`
+- Software TCG only; KVM disabled.
+- VirGL compiled; runtime acceleration unverified.
+- Venus disabled.
 
-The workflow builds the upstream Android VM application with Nexus branding because QubeVM's engine is an in-process native library with a Java/Kotlin integration layer; it cannot safely be treated as an ordinary standalone executable. The separate Nexus control-centre screen in `app/` is retained as an unintegrated prototype. The installable APK currently uses QubeVM's native Android interface and engine.
+## Guest package
 
-## What the build does not prove
+The CI artifact `nexus-debian-arm64-xfce-guest` contains:
+- `nexus-debian-arm64-xfce.qcow2`: Debian 13 ARM64 guest disk, resized to an expandable 8 GiB virtual capacity.
+- `nexus-cloud-init-seed.iso`: first-boot user and XFCE provisioning.
+- SHA-256 checksums and setup guide.
 
-A green GitHub Actions run proves only that the native libraries and APK compiled. It does not prove that the guest image boots or performs acceptably on the Tecno Spark 10C.
+The qcow2 disk is sparse and will grow as the guest writes data. The desktop packages download and install during the first guest boot. The image is not claimed to be preboot-tested on Android.
 
-No guest Linux image is bundled into the first APK. The user will need to import or create a compatible ARM64 guest disk from within the VM app. Start with a lightweight headless ARM64 Linux image and conservative memory allocation.
+## Initial Spark 10C profile
 
-## Test gates
+Use the following conservative starting configuration in the QubeVM interface:
+- Architecture: AArch64.
+- Machine: `virt`.
+- CPU: `cortex-a72`.
+- CPU cores: 1.
+- RAM: 768 MiB initially.
+- Firmware: bundled ARM UEFI.
+- Primary disk: supplied QCOW2 as HDA.
+- CD-ROM: supplied cloud-init seed ISO.
+- Network: User/NAT, compatible e1000 NIC.
+- Display: QGE.
+- Mouse/input device: `usb-tablet` for touchscreen input.
+- Boot: UEFI default.
 
-1. Native Android ARM64 QEMU library is present in the APK.
-2. APK installs and launches on Android 12.
-3. An ARM64 Linux guest boots on the Spark 10C.
-4. Guest networking and persistent disk writes work.
-5. VNC or the built-in display works.
-6. Guest-side virtual camera support is tested separately.
+Do not allocate 2–3 GiB to the guest on the Spark 10C. Android remains active and needs memory too. If first boot cannot complete package installation with 768 MiB, stop and reassess before increasing RAM; available memory and thermal behavior vary by device and workload.
 
-## Upstream and license
+## Touchscreen operation
 
-The engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), licensed under GNU GPL-3.0. The workflow uploads the pinned corresponding source and license notices alongside the APK artifact. See `THIRD_PARTY_NOTICES.txt` in the build artifact.
+QGE provides native Android display, soft-keyboard forwarding and touchscreen/trackpad input modes. The guest setup guide selects the USB tablet input device. No physical mouse or keyboard is part of the target design. The exact long-press/right-click and drag behavior still needs physical verification; upstream gestures may expose right-click through the device volume control depending on input mode.
 
+## Acceptance gates
 
-## Phone-first desktop requirements
+CI can verify that:
+1. APK package identity, launcher and ARM64 native QEMU library are present.
+2. The Debian disk is valid QCOW2 and reports ARM64 guest architecture.
+3. The NoCloud seed ISO contains the intended cloud-init configuration.
+4. The APK and guest package are uploaded as separate artifacts.
 
-The Android host remains the operating system; Linux runs as a guest and Android continues using memory in the background. The interface must remain practical on a small touchscreen:
+Physical Spark 10C acceptance still requires:
+1. Install and launch the APK.
+2. Create the VM using the profile above and boot the Debian disk.
+3. Confirm DHCP/internet and cloud-init completion.
+4. Confirm LightDM launches XFCE and the `nexus` session appears.
+5. Confirm touchscreen tap, drag, keyboard, scrolling and return-to-Android behavior.
+6. Measure memory pressure, speed and thermals before increasing desktop applications.
 
-- Keep primary VM controls large enough for touch and reachable without precision tapping.
-- Preserve scrollable, single-column configuration on narrow screens; avoid desktop-only multi-column assumptions.
-- Support portrait and landscape orientation without losing VM state.
-- Prefer the guest's touch-friendly display/input path; retain on-screen keyboard and virtual mouse controls where available.
-- Provide an obvious route back to Android while keeping the guest session state intact when supported.
-- Test text scaling, keyboard overlap, touch scrolling, drag/scroll gestures and display rotation on the actual phone.
+A green CI build is not proof of a successful physical-device Linux boot.
 
-These are design and test requirements, not claims that all interactions have already been device-verified.
+## Scope exclusions
 
-## Next implementation sequence
-
-1. Verify APK identity and native ARM64 QEMU library packaging in CI.
-2. Validate QEMU library loading and VM start/stop on the physical Spark 10C.
-3. Provision and boot a minimal ARM64 Linux guest with conservative memory.
-4. Establish a usable touch-controlled desktop display.
-5. Install XFCE and a small set of applications, then measure RAM, responsiveness and thermals before expanding the application set.
+This build does not create a second native Android OS, a host-level virtual camera, or WhatsApp/Telegram/Instagram camera replacement. Those remain separate future work.
