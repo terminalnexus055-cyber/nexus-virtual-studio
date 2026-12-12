@@ -130,6 +130,11 @@ jobs:
           export NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
           make config-ffi config-glib config-pixman
           make ffi glib pixman
+          # QEMU's configure turns a bare "-" cross-prefix into "-pkg-config",
+          # which Meson then tries to execute. The Android compiler is already
+          # passed explicitly via --cc, so leave the cross-prefix empty.
+          sed -i 's/--cross-prefix=$(TOOLCHAIN_PREFIX)-/--cross-prefix=/' \
+            "$RUNNER_TEMP/qube/qube-android-lib/src/main/jni/android-config/android-qemu-config.mak"
           make config-qemu
           make qemu
           test -f ../../../../qube-android-app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
