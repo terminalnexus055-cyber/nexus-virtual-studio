@@ -1,19 +1,30 @@
 # Nexus Virtual Studio
 
-A rootless Android virtual media and live-studio project.
+Nexus Virtual Studio is an Android application project for running an ARM64 Linux virtual machine locally on Android phones.
 
-## Development roadmap
+## VM engine
 
-1. **Control Center** — Android host app and project dashboard.
-2. **Media Engine** — local media sources and processing.
-3. **Virtual App Environment** — app isolation and compatibility research.
-4. **Camera Routing** — per-app camera source integration, subject to Android and app compatibility.
-5. **Live Studio** — streaming output and production tools.
+The Android VM engine is based on [QubeVM](https://github.com/rhn-1k/QubeVM), which packages QEMU as native Android libraries. The build pins upstream revision `2d0251df24877d77c90c0b3508dbb189aa5b4296` and builds only the ARM64 host + ARM64 guest backend to keep the first APK smaller.
 
-## Important technical note
+- Host ABI: `arm64-v8a`
+- Guest backend: `aarch64-softmmu`
+- QEMU: `11.1.4`
+- Accelerator: software TCG only (`USE_KVM=false`)
+- VirGL/Venus: disabled
+- Android minimum: 11 (the initial test target is Android 12)
 
-A normal third-party Android app cannot automatically expose a universal system-wide virtual camera to every installed app. Camera routing is a separate compatibility milestone. The first APK will establish the control-center foundation; it will not claim universal camera replacement is already working.
+The first build uses the upstream QubeVM VM interface under Nexus branding. The existing Nexus control-centre screen is not yet wired into the QubeVM engine; that integration is a later app-layer task.
 
-## Build
+## Device test
 
-Android APK builds will be provided through GitHub Actions.
+Initial target: Tecno Spark 10C, Android 12, ARM64, about 3.9 GB RAM. Start with a small ARM64 guest and low memory allocation. Performance and heat must be measured on the physical phone; software emulation may be slow.
+
+## Camera scope
+
+A Linux guest can potentially use guest-side `v4l2loopback` after the guest kernel and media pipeline are configured. This does **not** create a universal Android host camera or automatically replace the camera in WhatsApp, Telegram, or Instagram.
+
+## Build and licensing
+
+GitHub Actions builds the Android-native QEMU engine and APK. It also publishes the exact upstream source snapshot and third-party notices with the APK artifact. The QubeVM-derived engine is GPL-3.0; see its license and the corresponding-source artifact.
+
+Do not treat a successful APK build as proof that a Linux guest has booted. Physical-device boot testing is still required.
