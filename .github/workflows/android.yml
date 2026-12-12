@@ -55,6 +55,35 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
+      - name: Download and patch native QEMU dependencies
+        working-directory: ${{ runner.temp }}/qube/qube-android-lib/src/main/jni
+        run: |
+          set -euxo pipefail
+          curl -fL --retry 3 https://download.qemu.org/qemu-11.1.4.tar.xz -o qemu.tar.xz
+          tar -xJf qemu.tar.xz
+          mv qemu-11.1.4 qemu
+          patch -d qemu -p1 < patches/qemu-11.1.4.patch
+
+          curl -fL --retry 3 https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz -o glib.tar.xz
+          tar -xJf glib.tar.xz
+          mv glib-2.90.2 glib
+          patch -d glib -p1 < patches/glib-2.90.2.patch
+
+          curl -fL --retry 3 https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz -o libffi.tar.gz
+          tar -xzf libffi.tar.gz
+          mv libffi-3.8.3 libffi
+
+          curl -fL --retry 3 https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-0.46.4/pixman-pixman-0.46.4.tar.gz -o pixman.tar.gz
+          tar -xzf pixman.tar.gz
+          mv pixman-pixman-0.46.4 pixman
+          (cd pixman && bash autogen.sh)
+
+          curl -fL --retry 3 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.zip -o libslirp.zip
+          mkdir -p qemu/subprojects
+          unzip -q libslirp.zip -d qemu/subprojects
+          mv qemu/subprojects/libslirp-4.9.8 qemu/subprojects/libslirp
+          patch -d qemu/subprojects/libslirp -p1 < patches/libslirp-4.9.8.patch
+
       - name: Build Android ARM64 QEMU system engine (TCG only)
         working-directory: ${{ runner.temp }}/qube/qube-android-lib/src/main/jni
         env:
